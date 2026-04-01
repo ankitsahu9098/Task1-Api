@@ -31,84 +31,59 @@ namespace StateApi.Services
             return new ReadOnlyCollection<StateDto>(states);
         }
 
-        public StateDto GetStateById(int id)
-        {
-            var state = _dbContext.State
-                .FirstOrDefault(c => c.Id == id);
-            if (state is not null)
-            {
-                return new StateDto(
-                    state.Id,
-                    state.Name,
-                    state.Code
-                    );
-            }
-            throw new KeyNotFoundException($"Book with id {id} not found");
-        }
 
-        public StateDto? CreateState(CreateStateRequest request)
+        public bool ManageStates(List<CreateStateRequest> requests)
         {
+
+
             try
             {
-                State? state = _dbContext.State.FirstOrDefault(s => s.Code == request.Code);
-                if (state is not null)
-                // Result.Conflict("State with code {request.Code} already exists.");
+                var dbStates = _dbContext.State.ToDictionary(s => s.Id);
+
+                var incomingIds = requests
+                    .Where(r => r.Id.HasValue)
+                    .Select(r => r.Id!.Value)
+                    .ToHashSet();
+
+                var toDelete = dbStates.Values
+                    .Where(s => !incomingIds.Contains(s.Id))
+                    .ToList();
+
+                _dbContext.State.RemoveRange(toDelete);
+
+                foreach (var row in requests)
                 {
-                    throw new ConflictException($"State with code {request.Code} already exists.");
+                    if (string.IsNullOrWhiteSpace(row.Name) || string.IsNullOrWhiteSpace(row.Code))
+                        continue;
+
+                    if (row.Id.HasValue && dbStates.TryGetValue(row.Id.Value, out var existing))
+                    {
+                        existing.Name = row.Name;
+                        existing.Code = row.Code;
+                    }
+                    else
+                    {
+                        var newState = new State
+                        {
+                            Name = row.Name,
+                            Code = row.Code
+                        };
+                        _dbContext.State.Add(newState);
+                    }
                 }
-
-                state = new State { Name = request.Name, Code = request.Code };
-
-                _dbContext.State.Add(state);
-                _dbContext.SaveChanges();
-
-                return new StateDto(state.Id, state.Name, state.Code);
-            }
-            catch (ConflictException ex)
-            {
-                _logger.LogError(ex, "Error while creating a state with name {stateName}. Some conflicts occured.",
-                    request.Name);
-            }
-            catch (DbUpdateException ex)
-            {
-                _logger.LogError(ex,
-                    "Error while creating a state with name {stateName}. Problem in execution of sql query.",
-                    request.Name);
-            }
-            catch (Exception e)
-            {
-                // _logger.LogError(e, "Error while creating a state with name {stateName} {code}.", request.Name,
-                //     request.Code);
-                _logger.LogError(e, "Error while creating a state with name {@state}.", request);
-            }
-
-            return null;
-        }
-        public StateDto? UpdateState(int id, CreateStateRequest request)
-        {
-            try
-            {
-                State? state = _dbContext.State.Find(id);
-
-                if (state is null)
-                {
-                    return null;
-                }
-
-                state.Name = request.Name;
-                state.Code = request.Code;
 
                 _dbContext.SaveChanges();
 
-                return new StateDto(state.Id, state.Name, state.Code);
+                return true;
             }
-            catch (Exception e)
+            catch (Exception ex)
             {
-                _logger.LogError(e, "Error while creating a state with name {stateName} {code}.", request.Name,
-                    request.Code);
-                // _logger.LogError(e, "Error while updating a state {@state}.", request);
-                return null;
+                _logger.LogError(ex, "Error in bulk state operation {@requests}", requests);
+                return false;
             }
         }
+
+
+
     }
 }

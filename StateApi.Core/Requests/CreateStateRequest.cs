@@ -9,10 +9,13 @@ namespace StateApi.Core.Requests
 {
     public sealed class CreateStateRequest
     {
-        [Required] public required string Name { get; init; }
+        public int? Id { get; set; }
+        [Required] public string? Name { get; init; }
 
         [Required]
         [StringLength(2, MinimumLength = 2)]
-        public required string Code { get; init; }
+        public string? Code { get; init; }
+
+        public string? Action { get; init; }
     }
 }

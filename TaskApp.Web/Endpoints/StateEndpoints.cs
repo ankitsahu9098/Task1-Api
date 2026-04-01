@@ -3,6 +3,7 @@ using StateApi.Core.Dtos;
 using StateApi.Core.Requests;
 using StateApi.Persistance;
 using StateApi.Services;
+using System.Collections.Generic;
 
 namespace TaskApp.Web.Endpoints
 {
@@ -12,7 +13,7 @@ namespace TaskApp.Web.Endpoints
         {
             return endpoints
                 .MapMasterGroup()
-                .MapGroup("state");
+                .MapGroup("states");
         }
 
         public static IEndpointRouteBuilder MapStateEndpoints(this IEndpointRouteBuilder endpoints)
@@ -22,9 +23,7 @@ namespace TaskApp.Web.Endpoints
             IEndpointRouteBuilder statesGroup = endpoints.MapStateGroup();
 
             statesGroup.MapGet("", GetStates);
-            statesGroup.MapGet("{id:int}", GetStateById);
-            statesGroup.MapPost("", AddState);
-            statesGroup.MapPut("{id:int}", UpdateState);
+            statesGroup.MapPost("", SaveChanges);
 
             return endpoints;
         }
@@ -34,22 +33,14 @@ namespace TaskApp.Web.Endpoints
             IEnumerable<StateDto> list = service.GetStateList();
             return TypedResults.Ok(list);
         }
-        private static Ok<StateDto> GetStateById(StateService service, int id)
-        {
-            StateDto? state = service.GetStateById(id);
 
-            return TypedResults.Ok(state);
-        }
-        private static Ok<StateDto> AddState(StateService service, CreateStateRequest request)
-        {
-            return TypedResults.Ok(service.CreateState(request));
-        }
+        
 
-        private static IResult UpdateState(StateService service, int id, CreateStateRequest request)
+        private static IResult SaveChanges(StateService service, List<CreateStateRequest> request)
         {
-            StateDto? stateDto = service.UpdateState(id, request);
+            bool result = service.ManageStates(request);
 
-            return stateDto is null ? TypedResults.NotFound() : TypedResults.Ok(stateDto);
+            return TypedResults.Ok(result);
         }
 
     }
